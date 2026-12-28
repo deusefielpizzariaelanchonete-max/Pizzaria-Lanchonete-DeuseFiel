@@ -1,0 +1,32 @@
+MODELO PARA NOVOS CATALOGOS
+
+O projeto principal nao foi alterado. Este modelo e uma copia independente.
+O app.js e o script.txt usam o protocolo assis-catalog-v1.
+
+PARA CADA NOVO PROJETO
+1. Copie esta pasta inteira para uma nova pasta.
+2. Crie uma planilha Google nova na conta desejada.
+3. Na copia de script.txt, troque COLE_O_ID_DA_NOVA_PLANILHA pelo ID da nova planilha.
+   O ID fica entre /d/ e /edit no endereco da planilha.
+4. Abra o Apps Script da nova planilha, cole o script.txt dessa copia e salve.
+   Implante como aplicativo da Web usando sua conta e o acesso adequado aos usuarios.
+   Copie o endereco publicado terminado em /exec.
+5. Na copia de app.js, troque COLE_A_URL_EXEC_DO_NOVO_PROJETO no inicio pela URL /exec.
+6. Publique os arquivos do site dessa copia em um endereco separado do principal.
+   Abra o site e faca um cadastro de teste. Confira a planilha e abra no celular.
+   Se editar o Apps Script depois, atualize a implantacao para uma nova versao.
+7. Para usar contas adicionais de armazenamento de fotos, siga o arquivo
+   drive-conta-adicional.txt e as instrucoes do painel desse novo projeto.
+
+COMPATIBILIDADE
+O site verifica a versao informada pelo Apps Script antes de sincronizar o catalogo.
+Se aparecer aviso de versao incompatível, publique o script.txt da mesma copia.
+Ao atualizar o modelo, mantenha app.js e script.txt da mesma versao.
+Os dados locais do navegador sao separados pela URL do Apps Script.
+A limpeza automatica de fotos foi desativada neste modelo para preservar recuperacao.
+A limpeza manual de fotos sem vinculo continua disponivel no painel.
+
+DADOS EXISTENTES
+Uma copia nova com planilha vazia comeca vazia. Este modelo nao migra dados nem fotos
+do principal. Nao aponte a copia para a planilha do principal se deseja projetos separados.
+Fotos referenciadas em outro Drive precisam ser copiadas e vinculadas ao novo projeto.
