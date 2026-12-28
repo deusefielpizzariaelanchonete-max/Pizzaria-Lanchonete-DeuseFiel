@@ -2225,11 +2225,13 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     }
   });
   function isCategoryActionHidden(categoryName,action){
-    return Boolean(visualSettings.allCategoriesHiddenActions?.[action]||visualSettings.categoryHiddenActions?.[normalizeCategory(categoryName)]?.[action]);
+    const individual=visualSettings.categoryHiddenActions?.[normalizeCategory(categoryName)];
+    if(individual && typeof individual[action]==='boolean')return individual[action];
+    return Boolean(visualSettings.allCategoriesHiddenActions?.[action]);
   }
   const categoryActionSettings=document.createElement('section');
   categoryActionSettings.className='category-action-settings';
-  categoryActionSettings.innerHTML='<h3>Botões por categoria</h3><p>As opções gerais valem para todas as categorias, inclusive as criadas depois. Ao desmarcar, voltam a valer as escolhas individuais.</p><h4>Ocultar em todas as categorias</h4><div class="category-action-toggles global-category-action-toggles"></div><label>Configuração individual por categoria<select id="actionCategory"></select></label><div class="category-action-toggles"></div>';
+  categoryActionSettings.innerHTML='<h3>Botões por categoria</h3><p>Escolha uma categoria e defina se cada botão deve aparecer ou ficar oculto. A opção geral é usada quando a categoria está em Usar configuração geral.</p><h4>Ocultar em todas as categorias</h4><div class="category-action-toggles global-category-action-toggles"></div><label>Configuração individual por categoria<select id="actionCategory"></select></label><div class="category-action-toggles"></div>';
   categoryTools.append(categoryActionSettings);
   const actionCategorySelect=categoryActionSettings.querySelector('select');
   const actionToggles=categoryActionSettings.querySelector('.category-action-toggles:not(.global-category-action-toggles)');
@@ -2252,27 +2254,35 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
       visualSettings.allCategoriesHiddenActions={...visualSettings.allCategoriesHiddenActions,[key]:input.checked};
       persistVisualSettings();
       updateCategoryActionToggles();
+      render();
     });
   }
   for(const [key,title] of categoryActions){
     const label=document.createElement('label');
-    const input=document.createElement('input');
-    input.type='checkbox';
-    input.dataset.action=key;
-    label.append(input,document.createTextNode(`Ocultar ${title}`));
+    const select=document.createElement('select');
+    select.dataset.action=key;
+    select.add(new Option('Usar configuração geral','default'));
+    select.add(new Option('Exibir','show'));
+    select.add(new Option('Ocultar','hide'));
+    label.append(document.createTextNode(title),select);
     actionToggles.append(label);
-    input.addEventListener('change',()=>{
+    select.addEventListener('change',()=>{
       if(!actionCategorySelect.value)return;
       const categoryKey=normalizeCategory(actionCategorySelect.value);
       const settings={...visualSettings.categoryHiddenActions};
-      settings[categoryKey]={...settings[categoryKey],[key]:input.checked};
+      const individual={...settings[categoryKey]};
+      if(select.value==='default')delete individual[key];
+      else individual[key]=select.value==='hide';
+      settings[categoryKey]=individual;
       visualSettings.categoryHiddenActions=settings;
       persistVisualSettings();
+      render();
     });
   }
   function updateCategoryActionToggles(){
-    actionToggles.querySelectorAll('input').forEach(input=>{
-      input.checked=Boolean(visualSettings.categoryHiddenActions?.[normalizeCategory(actionCategorySelect.value)]?.[input.dataset.action]);
+    actionToggles.querySelectorAll('select').forEach(select=>{
+      const value=visualSettings.categoryHiddenActions?.[normalizeCategory(actionCategorySelect.value)]?.[select.dataset.action];
+      select.value=typeof value==='boolean'?(value?'hide':'show'):'default';
     });
   }
   function updateCategoryActionOptions(){
