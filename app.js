@@ -957,19 +957,22 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     order.classList.remove('whatsapp-hours-disabled','primary-button','whatsapp-button');
     order.removeAttribute('target');
     order.removeAttribute('rel');
-    const buyButton=$('#buyNow');
+    const buyButton=ensureCatalogBuyButton();
     buyButton.hidden=true;
     buyButton.removeAttribute('href');
+    delete buyButton.dataset.hasLink;
     try {
       const link=new URL(affiliateUrlOf(dish));
       if(['https:','http:'].includes(link.protocol) && !unavailable && !isCategoryActionHidden(dish.category,'buy')){
         buyButton.href=link.href;
-        buyButton.hidden=false;
+        buyButton.dataset.hasLink='true';
       }
     } catch(error) {}
+    buyButton.hidden=unavailable||isCategoryActionHidden(dish.category,'buy');
+    if(!buyButton.hidden && !buyButton.dataset.hasLink)buyButton.href='#';
     const phone=String(business.whatsapp||'').replace(/\D/g,'');
-    order.hidden=unavailable||phone.length<10||isCategoryActionHidden(dish.category,'whatsapp');
-    if(!order.hidden){
+    order.hidden=unavailable||isCategoryActionHidden(dish.category,'whatsapp');
+    if(!order.hidden && phone.length>=10){
       const number=phone.startsWith('55')?phone:`55${phone}`;
       const message=service
         ? `Olá! Tenho interesse no serviço ${dish.name} (Código: ${dish.code}). Pode me passar mais informações?`
@@ -979,14 +982,34 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
       order.textContent=service?'Perguntar sobre o serviço ↗':'Perguntar pelo WhatsApp ↗';
     }else{
       order.removeAttribute('href');
-      order.textContent='';
+      order.textContent='Perguntar pelo WhatsApp';
+      order.dataset.missingPhone=String(!order.hidden);
+      if(!order.hidden)order.href='#';
     }
+    if(!order.hidden && phone.length>=10)delete order.dataset.missingPhone;
     renderBusinessHours();
     $('#foodDialog').showModal();void refreshWhatsAppHours();
     if(detailImages.length>1)detailSlideTimer=setInterval(()=>{if(!$('#foodDialog').open)return;detailImageIndex=(detailImageIndex+1)%detailImages.length;updateDetailGallery();},3500);
   }
+  function ensureCatalogBuyButton(){
+    let button=$('#buyNow');
+    if(button)return button;
+    button=document.createElement('a');
+    button.id='buyNow';button.className='primary-button whatsapp-button';
+    button.target='_blank';button.rel='noopener noreferrer';button.textContent='Comprar agora ↗';
+    $('#whatsappOrder').after(button);
+    button.addEventListener('click',event=>{
+      if(!button.dataset.hasLink){event.preventDefault();toast('Cadastre o link para comprar na edição deste produto.');}
+    });
+    return button;
+  }
+  const catalogBuyButton=ensureCatalogBuyButton();
+  catalogBuyButton.addEventListener('click',event=>{
+    if(!catalogBuyButton.dataset.hasLink){event.preventDefault();toast('Cadastre o link para comprar na edição deste produto.');}
+  });
   $('#whatsappOrder').addEventListener('click',event=>{
     const order=event.currentTarget;
+    if(order.dataset.missingPhone==='true'){event.preventDefault();toast('Configure o número do WhatsApp nas informações da empresa.');return;}
     if((order.dataset.hoursUrl||/^https:\/\/wa\.me\//.test(order.getAttribute('href')||''))&&!isBusinessOpen()){
       event.preventDefault();event.stopImmediatePropagation();syncWhatsAppHours();
       toast('WhatsApp disponível somente no horário de atendimento.');return;
@@ -2213,17 +2236,25 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     const individual=visualSettings.categoryHiddenActions?.[normalizeCategory(categoryName)];
     if(individual && typeof individual[action]==='boolean')return individual[action];
     if(visualSettings.allCategoriesHiddenActions?.[action])return true;
-    const affiliate=isAffiliateCategory(categoryName);
-    const service=isServiceCategory(categoryName);
-    if(action==='add')return affiliate||service;
-    if(action==='whatsapp')return affiliate;
-    if(action==='buy')return !affiliate;
     return false;
   }
   const categoryActionSettings=document.createElement('section');
   categoryActionSettings.className='category-action-settings';
   categoryActionSettings.innerHTML='<h3>Botões por categoria</h3><p>Escolha uma categoria e defina se cada botão deve aparecer ou ficar oculto. A opção geral é usada quando a categoria está em Usar configuração geral.</p><h4>Ocultar em todas as categorias</h4><div class="category-action-toggles global-category-action-toggles"></div><label>Configuração individual por categoria<select id="actionCategory"></select></label><div class="category-action-toggles"></div>';
   categoryTools.append(categoryActionSettings);
+  const saveCategoryButtons=document.createElement('button');
+  saveCategoryButtons.type='button';saveCategoryButtons.className='primary-button';saveCategoryButtons.textContent='Salvar botões por categoria';
+  categoryActionSettings.append(saveCategoryButtons);
+  saveCategoryButtons.addEventListener('click',async()=>{
+    persistVisualSettings();
+    clearTimeout(visualSyncTimer);
+    saveCategoryButtons.disabled=true;
+    try{
+      const saved=await syncToSheet({action:'saveBusiness',business});
+      toast(saved?'Botões por categoria salvos.':'Não foi possível confirmar o salvamento dos botões.');
+      render();
+    }finally{saveCategoryButtons.disabled=false;}
+  });
   const actionCategorySelect=categoryActionSettings.querySelector('select');
   const actionToggles=categoryActionSettings.querySelector('.category-action-toggles:not(.global-category-action-toggles)');
   const globalActionToggles=categoryActionSettings.querySelector('.global-category-action-toggles');
