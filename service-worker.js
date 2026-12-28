@@ -1,8 +1,8 @@
 'use strict';
 
 const CACHE_PREFIX = 'catalog-template:' + encodeURIComponent(self.registration.scope) + ':';
-const CACHE_NAME = CACHE_PREFIX + 'v9';
-const CORE_FILES = ['./index.html','./styles.css?v=262','./settings.css?v=262','./app.js?v=catalogo-v262','./manifest.webmanifest?v=262','./icon.ico','./icon-192.png','./icon-512.png','./icon-512-maskable.png','./apple-touch-icon.png'];
+const CACHE_NAME = CACHE_PREFIX + 'v20';
+const CORE_FILES = ['./index.html','./styles.css?v=273','./settings.css?v=273','./app.js?v=catalogo-v273','./manifest.webmanifest?v=273','./icon.ico','./icon-192.png','./icon-512.png','./icon-512-maskable.png','./apple-touch-icon.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache =>
     Promise.all(CORE_FILES.map(url => cache.add(url).catch(() => null)))
