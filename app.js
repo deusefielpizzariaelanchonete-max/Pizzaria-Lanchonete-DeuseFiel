@@ -3030,6 +3030,22 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     }
   }
   $('.admin-tabs [data-tab="identity"]').addEventListener('click',fillIdentityImages);
+  let lastMapClick={link:null,time:0};
+  document.addEventListener('click',event=>{
+    const link=event.target.closest?.('#footerMapLink, #footerAddressMapLink');
+    if(!link)return;
+    if(event.detail===0){lastMapClick={link:null,time:0};return;}
+    const now=Date.now();
+    if(lastMapClick.link===link && now-lastMapClick.time<=500){
+      lastMapClick={link:null,time:0};return;
+    }
+    event.preventDefault();
+    lastMapClick={link,time:now};
+    toast('Toque ou clique novamente para abrir o mapa.');
+  },true);
+  document.addEventListener('dblclick',event=>{
+    if(event.target.closest?.('#footerMapLink, #footerAddressMapLink'))event.preventDefault();
+  });
   function renderIdentityImages(address,phone,formattedPhone){
     let addressLink=$('#footerAddressMapLink');
     if(!addressLink){
@@ -3038,7 +3054,8 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
       address.before(addressLink);addressLink.append(address);
     }
     addressLink.href=$('#footerMapLink').href;
-    addressLink.setAttribute('aria-label','Abrir endereço no Google Maps');
+    addressLink.setAttribute('aria-label','Abrir endereço no Google Maps com dois cliques');
+    addressLink.title='Clique duas vezes para abrir o mapa';
     addressLink.hidden=visualSettings.footerAddressEnabled===false||!(business.addressImage||business.address);
     for(const [kind,anchor,enabled,description] of [
       ['address',address,visualSettings.footerAddressEnabled!==false,business.address||'Endereço da loja'],
