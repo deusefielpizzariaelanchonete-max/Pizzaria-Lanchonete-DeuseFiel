@@ -949,7 +949,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     const service=isServiceCategory(dish.category);
     $('#preferenceToggle').hidden=isCategoryActionHidden(dish.category,'preference');
     const affiliateLink=String(dish.affiliateUrl||'').trim();
-    addButton.hidden=unavailable||affiliate||service||isCategoryActionHidden(dish.category,'add');
+    addButton.hidden=unavailable||isCategoryActionHidden(dish.category,'add');
     if(unavailable)$('#detailPrice').insertAdjacentHTML('afterend','<p class="stock-notice">Este produto está em falta no momento.</p>');
     const order=$('#whatsappOrder');
     delete order.dataset.hoursUrl;
@@ -957,22 +957,16 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     order.classList.remove('whatsapp-hours-disabled','primary-button','whatsapp-button');
     order.removeAttribute('target');
     order.removeAttribute('rel');
-    if(affiliate){
-      order.hidden=unavailable||!affiliateLink||isCategoryActionHidden(dish.category,'buy');
-      if(!order.hidden){
-        order.href=affiliateLink;
-        order.target='_blank';
-        order.rel='noopener noreferrer';
-        order.className='primary-button whatsapp-button';
-        order.textContent='Comprar agora';
-      }else{
-        order.removeAttribute('href');
-        order.textContent='';
+    const buyButton=$('#buyNow');
+    buyButton.hidden=true;
+    buyButton.removeAttribute('href');
+    try {
+      const link=new URL(affiliateUrlOf(dish));
+      if(['https:','http:'].includes(link.protocol) && !unavailable && !isCategoryActionHidden(dish.category,'buy')){
+        buyButton.href=link.href;
+        buyButton.hidden=false;
       }
-      $('#foodDialog').showModal();void refreshWhatsAppHours();
-    if(detailImages.length>1)detailSlideTimer=setInterval(()=>{if(!$('#foodDialog').open)return;detailImageIndex=(detailImageIndex+1)%detailImages.length;updateDetailGallery();},3500);
-      return;
-    }
+    } catch(error) {}
     const phone=String(business.whatsapp||'').replace(/\D/g,'');
     order.hidden=unavailable||phone.length<10||isCategoryActionHidden(dish.category,'whatsapp');
     if(!order.hidden){
@@ -1258,7 +1252,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   }
   function setSplitDateTime(prefix,value){const [date='',time='']=String(value||'').split('T');$(`#${prefix}Date`).value=date;$(`#${prefix}Time`).value=time.slice(0,5);}
   function getSplitDateTime(prefix){const date=$(`#${prefix}Date`).value;const time=$(`#${prefix}Time`).value;return date&&time?`${date}T${time}`:'';}
-  function updateAffiliateField(){const category=$('#dishCategory').value;const existing=dishes.find(item=>item.id===$('#dishId').value);$('#dishCode').value=existing?.code||(category?generateDishCode(category):'');const active=isAffiliateCategory(category);$('#affiliateUrlField').hidden=!active;$('#dishAffiliateUrl').required=active;$('#dishAffiliateUrl').disabled=!active;const special=category==='Especial do dia';$('#dishIngredients').required=false;$('#dishSpecialSchedule').hidden=!special;['dishSpecialStartDate','dishSpecialStartTime','dishSpecialEndDate','dishSpecialEndTime'].forEach(id=>{if(document.getElementById(id)){$(`#${id}`).required=false;$(`#${id}`).disabled=!special;}});if(special){const schedule=existing?.specialSchedule||categorySchedules['Especial do dia']||{};setSplitDateTime('dishSpecialStart',schedule.start);setSplitDateTime('dishSpecialEnd',schedule.end);}else{setSplitDateTime('dishSpecialStart','');setSplitDateTime('dishSpecialEnd','');}}
+  function updateAffiliateField(){const category=$('#dishCategory').value;const existing=dishes.find(item=>item.id===$('#dishId').value);$('#dishCode').value=existing?.code||(category?generateDishCode(category):'');const active=isAffiliateCategory(category);$('#affiliateUrlField').hidden=false;$('#dishAffiliateUrl').required=false;$('#dishAffiliateUrl').disabled=false;const special=category==='Especial do dia';$('#dishIngredients').required=false;$('#dishSpecialSchedule').hidden=!special;['dishSpecialStartDate','dishSpecialStartTime','dishSpecialEndDate','dishSpecialEndTime'].forEach(id=>{if(document.getElementById(id)){$(`#${id}`).required=false;$(`#${id}`).disabled=!special;}});if(special){const schedule=existing?.specialSchedule||categorySchedules['Especial do dia']||{};setSplitDateTime('dishSpecialStart',schedule.start);setSplitDateTime('dishSpecialEnd',schedule.end);}else{setSplitDateTime('dishSpecialStart','');setSplitDateTime('dishSpecialEnd','');}}
   function editDish(id){const dish=dishes.find(item=>item.id===id);if(!dish)return;selectedDishPhotos=[];removedDishPhotoIndexes=new Set();$('#dishGalleryInput').value='';$('#dishCameraInput').value='';if(![...$('#dishCategory').options].some(option=>option.value===dish.category))$('#dishCategory').add(new Option(dish.category,dish.category));$('#dishId').value=id;$('#dishName').value=dish.name;$('#dishPrice').value=dish.price;$('#dishCategory').value=dish.category;$('#dishFeatured').checked=Boolean(dish.featured);$('#dishHidden').checked=Boolean(dish.hidden);$('#dishAffiliateUrl').value=affiliateUrlOf(dish);updateAffiliateField();$('#dishDescription').value=dish.description||'';$('#dishIngredients').value=dish.ingredients;renderDishPhotoPreview();$('#saveDish').innerHTML='Salvar alterações <span>✓</span>';$('#cancelEdit').hidden=false;}
   function renderDishPhotoPreview(){const holder=$('#dishPhotoPreview');holder.replaceChildren();const existing=dishes.find(dish=>dish.id===$('#dishId').value);const current=existing?dishImages(existing):[];const photos=[...current.map((src,index)=>({src,kind:'existing',index})),...selectedDishPhotos.map((file,index)=>({src:URL.createObjectURL(file),kind:'new',index}))];if(!photos.length)return;const title=document.createElement('small');title.textContent=`${photos.length} de 5 fotos`;holder.append(title);for(const photo of photos){if(photo.kind==='existing'&&removedDishPhotoIndexes.has(photo.index))continue;const item=document.createElement('span');item.className='dish-photo-item';const img=document.createElement('img');if(photo.kind==='new'){img.onload=img.onerror=()=>URL.revokeObjectURL(photo.src);}setDishImage(img,photo.src);img.alt='Prévia da foto do produto';const remove=document.createElement('button');remove.type='button';remove.className='dish-photo-remove';remove.dataset.removePhoto=photo.kind;remove.dataset.photoIndex=photo.index;remove.setAttribute('aria-label','Remover esta foto');remove.title='Remover esta foto';remove.textContent='×';item.append(img,remove);holder.append(item);}}
   $('#dishPhotoPreview').addEventListener('click',event=>{const button=event.target.closest('[data-remove-photo]');if(!button)return;const index=Number(button.dataset.photoIndex);if(button.dataset.removePhoto==='existing')removedDishPhotoIndexes.add(index);else selectedDishPhotos.splice(index,1);renderDishPhotoPreview();});
@@ -1328,15 +1322,6 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     const dish=dishes.find(item=>item.id===id);
     if(!dish)return;
     if(!isDishAvailable(dish)){toast('Este Especial do dia está fora do período programado.');return;}
-    const affiliate=isAffiliateCategory(dish.category);
-    if(visualSettings.cartEnabled===false&&!affiliate&&!isServiceCategory(dish.category))return;
-    if(affiliate){
-      const link=String(dish.affiliateUrl||'').trim();
-      if(!link){toast('O link deste produto afiliado ainda não foi cadastrado.');return;}
-      selectedDishId=id;
-      showDish(id);
-      return;
-    }
     selectedDishId=id;
     showDish(id);
   }
@@ -2184,7 +2169,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     finally{dishTextCorrectionInProgress=false;}
   },true);
   let dishSaveInProgress=false;
-  $('#dishForm').addEventListener('submit',async event=>{event.preventDefault();if(dishSaveInProgress)return;const id=$('#dishId').value;const existing=dishes.find(dish=>dish.id===id);const name=$('#dishName').value.trim();const ingredients=$('#dishIngredients').value.trim();if(existing&&(name!==existing.name||ingredients!==existing.ingredients)){const password=window.prompt('Digite a senha da área restrita para alterar o nome ou as especificações.');if(password===null)return;if(password!==ownerPassword){showDishNotice('Senha incorreta. O nome e as especificações não foram alterados.');return;}}dishSaveInProgress=true;const form=$('#dishForm'),button=$('#saveDish'),previousLabel=button.innerHTML;let completed=false;form.inert=true;button.disabled=true;button.textContent='Salvando...';showDishNotice('Processando fotos e salvando o produto...','progress');try{let images=dishImages(existing||{}).filter((_,index)=>!removedDishPhotoIndexes.has(index));try{const files=selectedDishPhotos;if(files.length+images.length>5){showDishNotice(`Este produto aceita até 5 fotos. Já existem ${images.length}; remova algumas ou escolha menos fotos.`);return;}for(const file of files){if(file.size>30*1024*1024){showDishNotice('Cada foto deve ter até 30 MB.');return;}}for(const file of files)images.push(await compactImage(file));}catch(error){console.error('Não foi possível carregar as fotos:',error);showDishNotice('Não foi possível carregar as fotos.');return;}const image=images[0]||PHOTO('photo-1547592180-85f173990554');const selectedCategory=$('#dishCategory').value;let affiliateUrl='';if(isAffiliateCategory(selectedCategory)){try{const parsed=new URL($('#dishAffiliateUrl').value.trim());if(!['http:','https:'].includes(parsed.protocol))throw new Error('URL inválida');affiliateUrl=parsed.href;}catch(error){showDishNotice('Informe um link de afiliado válido começando com http:// ou https://.');$('#dishAffiliateUrl').focus();return;}}const specialStart=selectedCategory==='Especial do dia'?getSplitDateTime('dishSpecialStart'):'';const specialEnd=selectedCategory==='Especial do dia'?getSplitDateTime('dishSpecialEnd'):'';const specialSchedule=specialStart&&specialEnd?{start:specialStart,end:specialEnd}:undefined;const dish={id:id||`dish-${Date.now()}`,code:existing?.code||generateDishCode(selectedCategory),name,category:selectedCategory,price:parseCatalogPrice($('#dishPrice').value),description:$('#dishDescription').value.trim(),ingredients,image,images,affiliateUrl,featured:Boolean(document.querySelector('#dishFeatured').checked),hidden:Boolean(document.querySelector('#dishHidden').checked),outOfStock:Boolean(existing?.outOfStock),...(specialSchedule?{specialSchedule}:{})};const previousDishes=dishes;dishes=existing?dishes.map(item=>item.id===id?dish:item):[...dishes,dish];try{await save();}catch(error){dishes=previousDishes;console.error('Não foi possível salvar a vitrine:',error);showDishNotice('Não foi possível gravar no armazenamento do navegador. Verifique o espaço disponível no aparelho.');return;}const cloudSynced=await dishSyncQueue;completed=true;if(existing&&dishEditDialog.open){dishEditDialog.close();}else{closeOwnerPanelAfterSave();}resetDishForm();updateAffiliateField();render();renderAdmin();if(cloudSynced){toast(lastPhotoCleanupPending?'Produto salvo. A exclusão de algumas fotos está pendente no Drive.':existing?'Produto atualizado!':'Produto adicionado à vitrine!');}else{showDishNotice('Produto salvo neste aparelho. A sincronizacao com o Drive esta pendente. Use o botao de sincronizar fotos.');}}catch(error){console.error('Falha ao salvar produto:',error);showDishNotice('Não foi possível concluir o salvamento. Tente novamente.');}finally{dishSaveInProgress=false;form.inert=false;button.disabled=false;if(!completed)button.innerHTML=previousLabel;}});
+  $('#dishForm').addEventListener('submit',async event=>{event.preventDefault();if(dishSaveInProgress)return;const id=$('#dishId').value;const existing=dishes.find(dish=>dish.id===id);const name=$('#dishName').value.trim();const ingredients=$('#dishIngredients').value.trim();if(existing&&(name!==existing.name||ingredients!==existing.ingredients)){const password=window.prompt('Digite a senha da área restrita para alterar o nome ou as especificações.');if(password===null)return;if(password!==ownerPassword){showDishNotice('Senha incorreta. O nome e as especificações não foram alterados.');return;}}dishSaveInProgress=true;const form=$('#dishForm'),button=$('#saveDish'),previousLabel=button.innerHTML;let completed=false;form.inert=true;button.disabled=true;button.textContent='Salvando...';showDishNotice('Processando fotos e salvando o produto...','progress');try{let images=dishImages(existing||{}).filter((_,index)=>!removedDishPhotoIndexes.has(index));try{const files=selectedDishPhotos;if(files.length+images.length>5){showDishNotice(`Este produto aceita até 5 fotos. Já existem ${images.length}; remova algumas ou escolha menos fotos.`);return;}for(const file of files){if(file.size>30*1024*1024){showDishNotice('Cada foto deve ter até 30 MB.');return;}}for(const file of files)images.push(await compactImage(file));}catch(error){console.error('Não foi possível carregar as fotos:',error);showDishNotice('Não foi possível carregar as fotos.');return;}const image=images[0]||PHOTO('photo-1547592180-85f173990554');const selectedCategory=$('#dishCategory').value;let affiliateUrl='';if($('#dishAffiliateUrl').value.trim()){try{const parsed=new URL($('#dishAffiliateUrl').value.trim());if(!['http:','https:'].includes(parsed.protocol))throw new Error('URL inválida');affiliateUrl=parsed.href;}catch(error){showDishNotice('Informe um link de afiliado válido começando com http:// ou https://.');$('#dishAffiliateUrl').focus();return;}}const specialStart=selectedCategory==='Especial do dia'?getSplitDateTime('dishSpecialStart'):'';const specialEnd=selectedCategory==='Especial do dia'?getSplitDateTime('dishSpecialEnd'):'';const specialSchedule=specialStart&&specialEnd?{start:specialStart,end:specialEnd}:undefined;const dish={id:id||`dish-${Date.now()}`,code:existing?.code||generateDishCode(selectedCategory),name,category:selectedCategory,price:parseCatalogPrice($('#dishPrice').value),description:$('#dishDescription').value.trim(),ingredients,image,images,affiliateUrl,featured:Boolean(document.querySelector('#dishFeatured').checked),hidden:Boolean(document.querySelector('#dishHidden').checked),outOfStock:Boolean(existing?.outOfStock),...(specialSchedule?{specialSchedule}:{})};const previousDishes=dishes;dishes=existing?dishes.map(item=>item.id===id?dish:item):[...dishes,dish];try{await save();}catch(error){dishes=previousDishes;console.error('Não foi possível salvar a vitrine:',error);showDishNotice('Não foi possível gravar no armazenamento do navegador. Verifique o espaço disponível no aparelho.');return;}const cloudSynced=await dishSyncQueue;completed=true;if(existing&&dishEditDialog.open){dishEditDialog.close();}else{closeOwnerPanelAfterSave();}resetDishForm();updateAffiliateField();render();renderAdmin();if(cloudSynced){toast(lastPhotoCleanupPending?'Produto salvo. A exclusão de algumas fotos está pendente no Drive.':existing?'Produto atualizado!':'Produto adicionado à vitrine!');}else{showDishNotice('Produto salvo neste aparelho. A sincronizacao com o Drive esta pendente. Use o botao de sincronizar fotos.');}}catch(error){console.error('Falha ao salvar produto:',error);showDishNotice('Não foi possível concluir o salvamento. Tente novamente.');}finally{dishSaveInProgress=false;form.inert=false;button.disabled=false;if(!completed)button.innerHTML=previousLabel;}});
   customCategories.forEach(name=>{if(![...$('#dishCategory').options].some(option=>option.value===name))$('#dishCategory').add(new Option(name,name));});
   const dishSchedule=document.createElement('div');dishSchedule.id='dishSpecialSchedule';dishSchedule.className='dish-special-schedule wide';dishSchedule.hidden=true;dishSchedule.innerHTML='<p>O período é opcional. Se informar início e fim, o item ficará indisponível fora desse intervalo.</p><fieldset class="schedule-point"><legend>Disponível a partir de</legend><label>Data<input id="dishSpecialStartDate" type="date"></label><label>Hora<input id="dishSpecialStartTime" type="time"></label></fieldset><fieldset class="schedule-point"><legend>Disponível até</legend><label>Data<input id="dishSpecialEndDate" type="date"></label><label>Hora<input id="dishSpecialEndTime" type="time"></label></fieldset>';$('#dishCategory').closest('label').after(dishSchedule);
   $('#dishForm').addEventListener('submit',event=>{if($('#dishCategory').value!=='Especial do dia')return;const start=getSplitDateTime('dishSpecialStart'),end=getSplitDateTime('dishSpecialEnd');if(!start&&!end)return;if(!start||!end||new Date(end)<=new Date(start)){event.preventDefault();event.stopImmediatePropagation();toast('Preencha o início e o fim do período, com o fim depois do início.');}},true);
@@ -2227,7 +2212,13 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   function isCategoryActionHidden(categoryName,action){
     const individual=visualSettings.categoryHiddenActions?.[normalizeCategory(categoryName)];
     if(individual && typeof individual[action]==='boolean')return individual[action];
-    return Boolean(visualSettings.allCategoriesHiddenActions?.[action]);
+    if(visualSettings.allCategoriesHiddenActions?.[action])return true;
+    const affiliate=isAffiliateCategory(categoryName);
+    const service=isServiceCategory(categoryName);
+    if(action==='add')return affiliate||service;
+    if(action==='whatsapp')return affiliate;
+    if(action==='buy')return !affiliate;
+    return false;
   }
   const categoryActionSettings=document.createElement('section');
   categoryActionSettings.className='category-action-settings';
