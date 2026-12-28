@@ -1029,7 +1029,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   const dishPanel=$('#panel-dishes');
   const dishAdminTabs=document.createElement('div');
   dishAdminTabs.className='dish-admin-tabs';
-  dishAdminTabs.innerHTML='<button type="button" class="active" data-dish-view="form">Cadastrar produto</button><button type="button" data-dish-view="products">Produtos cadastrados</button><button type="button" data-dish-view="affiliates">Afiliados</button>';
+  dishAdminTabs.innerHTML='<button type="button" class="active" data-dish-view="form">Cadastrar produto</button><button type="button" data-dish-view="products">Produtos cadastrados</button><button type="button" data-dish-view="affiliates">Afiliados</button><button type="button" data-dish-view="categories">Categorias</button>';
   const dishFormView=document.createElement('div');
   dishFormView.className='dish-admin-view';
   const dishProductsView=document.createElement('div');
@@ -1043,12 +1043,17 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   dishAffiliatesView.append(affiliatePanel);
   dishFormView.append($('#dishForm'));
   dishProductsView.append($('#adminList'));
-  dishPanel.replaceChildren(dishAdminTabs,dishFormView,dishProductsView,dishAffiliatesView);
+  const dishCategoriesView=document.createElement('div');
+  dishCategoriesView.className='dish-admin-view';dishCategoriesView.hidden=true;
+  dishCategoriesView.innerHTML='<div class="category-tools"><form id="catalogCategoryForm"><label for="catalogNewCategory">Criar categoria</label><div><input id="catalogNewCategory" maxlength="30" placeholder="Ex.: Combos" required><button class="primary-button" type="submit">Adicionar</button></div></form><div id="catalogCategoryManager" class="category-manager"></div></div>';
+  dishPanel.replaceChildren(dishAdminTabs,dishFormView,dishProductsView,dishAffiliatesView,dishCategoriesView);
   function setDishAdminView(view){
     const showProducts=view==='products';
     const showAffiliates=view==='affiliates';
+    const showCategories=view==='categories';
+    dishCategoriesView.hidden=!showCategories;
     affiliatePanel.hidden=!showAffiliates;
-    dishFormView.hidden=showProducts||showAffiliates;
+    dishFormView.hidden=showProducts||showAffiliates||showCategories;
     dishProductsView.hidden=!showProducts||showAffiliates;
     dishAffiliatesView.hidden=!showAffiliates;
     dishAdminTabs.querySelectorAll('[data-dish-view]').forEach(button=>{
@@ -1764,8 +1769,8 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   configPanel.querySelector('.form-actions').before($('#removeHeroImage'));
   configPanel.querySelector('.form-actions').before($('#removeVisualBackground'));
   const configSubnav=document.createElement('div');configSubnav.className='config-subtabs';configSubnav.setAttribute('role','tablist');
-  const protectedConfigViews=new Set(['hero','integrations','storage','more','information']);
-  const configSections=[['brand','Marca'],['hero','Imagem do topo'],['categories','Categorias'],['social','Redes sociais'],['integrations','Integrações'],['storage','Contas Google Drive'],['more','Outras opções'],['information','Informação']];
+  const protectedConfigViews=new Set(['hero','integrations','storage','more','information','categoryButtons']);
+  const configSections=[['brand','Marca'],['hero','Imagem do topo'],['categories','Categorias'],['categoryButtons','Botões por categoria'],['social','Redes sociais'],['integrations','Integrações'],['storage','Contas Google Drive'],['more','Outras opções'],['information','Informação']];
   configSubnav.innerHTML=configSections.map(([id,title],index)=>`<button type="button" class="config-subtab${index===0?' active':''}" role="tab" aria-selected="${index===0}" data-config-view="${id}"${protectedConfigViews.has(id)?' hidden':''}>${title}</button>`).join('')+'<button type="button" class="config-subtab config-lock-tab" data-config-unlock aria-pressed="false">🔒 Cadeado</button>';
   const configViews=Object.fromEntries(configSections.map(([id],index)=>{const panel=document.createElement('div');panel.className='config-view form-grid';panel.dataset.configViewPanel=id;panel.hidden=index!==0;return[id,panel];}));
   configViews.information.innerHTML='<form id="informationForm"><p>Informações privadas do proprietário.</p><label>Anotações<textarea id="ownerNotes" rows="4" placeholder="Anotações privadas"></textarea></label><label>E-mail<input id="ownerEmail" type="email" autocomplete="off" placeholder="seu@email.com"></label><label>Endereço do GitHub<input id="ownerGithub" type="url" inputmode="url" autocomplete="off" placeholder="https://github.com/usuario"></label><label>URL script<input id="ownerScriptUrl" type="url" inputmode="url" autocomplete="off" placeholder="https://..."></label><label>Senhas<input id="ownerSecrets" type="password" autocomplete="new-password" placeholder="Senhas privadas"></label><button id="toggleOwnerSecrets" class="text-button" type="button" aria-pressed="false">Mostrar senhas</button><div class="form-actions"><button class="primary-button" type="submit">Salvar informações <span>✓</span></button></div></form>';
@@ -1939,7 +1944,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     if(configMainActions)configMainActions.hidden=button.dataset.configView==='brand';
     if(button.dataset.configView==='information'){let saved={};try{saved=JSON.parse(catalogProjectStorage.getItem('assisOwnerInformation')||'{}');}catch(error){}if(!hasPendingSheetWrite('saveOwnerInformation'))try{const response=await fetch(catalogEndpoint('ownerInformation',{code:'*1410*'}),{cache:'no-store'});if(response.ok){const result=await response.json();if(result.available&&result.information){saved={...saved,...result.information,secrets:saved.secrets||''};catalogProjectStorage.setItem('assisOwnerInformation',JSON.stringify(saved));}}}catch(error){console.error('Não foi possível carregar as informações da planilha:',error);}$('#ownerNotes').value=saved.notes||'';$('#ownerEmail').value=saved.email||'';$('#ownerGithub').value=saved.github||'';$('#ownerScriptUrl').value=saved.scriptUrl||'';$('#ownerSecrets').value=saved.secrets||'';}
     else if(!configViews.information.hidden){$('#informationForm').reset();$('#ownerSecrets').type='password';$('#toggleOwnerSecrets').textContent='Mostrar senhas';$('#toggleOwnerSecrets').setAttribute('aria-pressed','false');}
-    if(button.dataset.configView==='more'||button.dataset.configView==='categories')updateCategoryActionOptions();
+    if(button.dataset.configView==='categoryButtons')updateCategoryActionOptions();
     if(button.dataset.configView==='storage')void refreshDriveAccounts();
     configSubnav.querySelectorAll('[data-config-view]').forEach(tab=>{const active=tab===button;tab.classList.toggle('active',active);tab.setAttribute('aria-selected',String(active));});
     configPanel.querySelectorAll('[data-config-view-panel]').forEach(panel=>{panel.hidden=panel.dataset.configViewPanel!==button.dataset.configView;});
@@ -2241,7 +2246,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   const categoryActionSettings=document.createElement('section');
   categoryActionSettings.className='category-action-settings';
   categoryActionSettings.innerHTML='<h3>Botões por categoria</h3><p>Escolha uma categoria e defina se cada botão deve aparecer ou ficar oculto. A opção geral é usada quando a categoria está em Usar configuração geral.</p><h4>Ocultar em todas as categorias</h4><div class="category-action-toggles global-category-action-toggles"></div><label>Configuração individual por categoria<select id="actionCategory"></select></label><div class="category-action-toggles"></div>';
-  categoryTools.append(categoryActionSettings);
+  configViews.categoryButtons.append(categoryActionSettings);
   const saveCategoryButtons=document.createElement('button');
   saveCategoryButtons.type='button';saveCategoryButtons.className='primary-button';saveCategoryButtons.textContent='Salvar botões por categoria';
   categoryActionSettings.append(saveCategoryButtons);
@@ -2347,10 +2352,48 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   $('#saveCategorySchedule').addEventListener('click',async()=>{const start=getSplitDateTime('specialCategoryStart');const end=getSplitDateTime('specialCategoryEnd');if(!start||!end){toast('Informe a data e a hora de início e fim.');return;}if(new Date(end)<=new Date(start)){toast('O fim precisa ser posterior ao início.');return;}categorySchedules['Especial do dia']={start,end};catalogProjectStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));business={...business,categorySchedules};render();await syncToSheet({action:'saveBusiness',business});closeOwnerPanelAfterSave();});
   $('#clearCategorySchedule').addEventListener('click',async()=>{delete categorySchedules['Especial do dia'];catalogProjectStorage.setItem('saborNordesteCategorySchedules',JSON.stringify(categorySchedules));business={...business,categorySchedules};updateCategoryScheduleFields();render();if(await syncToSheet({action:'saveBusiness',business}))toast('Período removido da planilha.');});
   updateCategoryScheduleFields();
-  function renderCategoryManager(){updateCategoryActionOptions();categoryTools.querySelector('#categoryManager').innerHTML=customCategories.map(name=>fixedCategories.includes(name)?`<span class="managed-category">${esc(name)} <small>Fixo</small></span>`:`<span class="managed-category">${esc(name)} <button type="button" data-remove-category="${esc(name)}">×</button></span>`).join('');}
+  function renderCategoryManager(){
+    updateCategoryActionOptions();
+    const markup=customCategories.map(name=>{
+      const label=esc(name);
+      const action=fixedCategories.includes(name)?'<small>Fixo</small>':'<button type="button" data-remove-category="'+label+'" aria-label="Excluir categoria '+label+'">Excluir</button>';
+      return '<span class="managed-category">'+label+' '+action+'</span>';
+    }).join('');
+    $('#categoryManager').innerHTML=markup;
+    $('#catalogCategoryManager').innerHTML=markup;
+  }
+  async function addCatalogCategory(input){
+    const name=input.value.trim();if(!name)return;
+    if(customCategories.some(item=>normalizeCategory(item)===normalizeCategory(name))){toast('Essa categoria já existe.');return;}
+    customCategories.push(name);
+    catalogProjectStorage.setItem('saborNordesteCategoriesV2',JSON.stringify(customCategories));
+    business={...business,categories:customCategories};
+    $('#dishCategory').add(new Option(name,name));
+    renderCategoryManager();render();input.value='';
+    if(await syncToSheet({action:'saveBusiness',business}))toast('Categoria criada.');
+  }
+  async function removeCatalogCategory(name){
+    if(fixedCategories.includes(name)){toast('Essa categoria é fixa.');return;}
+    if(dishes.some(item=>item.category===name)){toast('Mova os produtos desta categoria antes de excluí-la.');return;}
+    if(!window.confirm('Deseja excluir a categoria “'+name+'”?'))return;
+    const password=window.prompt('Digite a senha da área restrita para remover a categoria “'+name+'”.');
+    if(password===null)return;
+    if(password!==ownerPassword){toast('Senha incorreta. A categoria não foi removida.');return;}
+    customCategories=customCategories.filter(item=>item!==name);
+    catalogProjectStorage.setItem('saborNordesteCategoriesV2',JSON.stringify(customCategories));
+    business={...business,categories:customCategories};
+    $('#dishCategory').querySelector('option[value="'+CSS.escape(name)+'"]')?.remove();
+    renderCategoryManager();render();
+    if(await syncToSheet({action:'saveBusiness',business}))toast('Categoria removida da planilha.');
+  }
   renderCategoryManager();
-  $('#categoryForm').addEventListener('submit',async event=>{event.preventDefault();const input=$('#newCategory');const name=input.value.trim();if(!name)return;if(customCategories.some(item=>item.toLocaleLowerCase('pt-BR')===name.toLocaleLowerCase('pt-BR'))){toast('Essa categoria já existe.');return;}customCategories.push(name);catalogProjectStorage.setItem('saborNordesteCategoriesV2',JSON.stringify(customCategories));business={...business,categories:customCategories};$('#dishCategory').add(new Option(name,name));renderCategoryManager();render();input.value='';await syncToSheet({action:'saveBusiness',business});closeOwnerPanelAfterSave();});
-  $('#categoryManager').addEventListener('click',async event=>{const button=event.target.closest('[data-remove-category]');if(!button)return;const name=button.dataset.removeCategory;if(fixedCategories.includes(name)){toast('Essa categoria é fixa.');return;}const password=window.prompt(`Digite a senha da área restrita para remover a categoria “${name}”.`);if(password===null)return;if(password!==ownerPassword){toast('Senha incorreta. A categoria não foi removida.');return;}if(dishes.some(item=>item.category===name)){toast('Mova os produtos desta categoria antes de excluí-la.');return;}customCategories=customCategories.filter(item=>item!==name);catalogProjectStorage.setItem('saborNordesteCategoriesV2',JSON.stringify(customCategories));business={...business,categories:customCategories};$('#dishCategory').querySelector(`option[value="${CSS.escape(name)}"]`)?.remove();renderCategoryManager();render();if(await syncToSheet({action:'saveBusiness',business}))toast('Categoria removida da planilha.');});
+  for(const [formId,inputId,listId] of [['categoryForm','newCategory','categoryManager'],['catalogCategoryForm','catalogNewCategory','catalogCategoryManager']]){
+    $('#'+formId).addEventListener('submit',async event=>{event.preventDefault();await addCatalogCategory($('#'+inputId));});
+    $('#'+listId).addEventListener('click',async event=>{
+      const button=event.target.closest('[data-remove-category]');
+      if(button)await removeCatalogCategory(button.dataset.removeCategory);
+    });
+  }
   $('#cancelEdit').addEventListener('click',()=>{resetDishForm();if(dishEditDialog.open)dishEditDialog.close();});
   $('#adminList').addEventListener('click',async event=>{const stock=event.target.closest('[data-stock]');const edit=event.target.closest('[data-edit]');const remove=event.target.closest('[data-delete]');if(stock){const dish=dishes.find(item=>item.id===stock.dataset.stock);if(!dish)return;const password=window.prompt(`Digite a senha da área restrita para ${dish.outOfStock?'marcar como disponível':'marcar como em falta'} “${dish.name}”.`);if(password===null)return;if(password!==ownerPassword){toast('Senha incorreta. O estoque não foi alterado.');return;}dish.outOfStock=!dish.outOfStock;try{await save();render();renderAdmin();toast(dish.outOfStock?'Produto marcado como em falta.':'Produto marcado como disponível.');}catch(error){dish.outOfStock=!dish.outOfStock;console.error('Não foi possível salvar o estoque:',error);toast('Não foi possível salvar a alteração.');}return;}if(edit){openDishEditor(edit.dataset.edit);}if(remove){const dish=dishes.find(item=>item.id===remove.dataset.delete);if(dish&&confirm(`Excluir “${dish.name}” do cardápio?`)){const password=await requestPassword('Digite a senha da área restrita para excluir este produto.');if(password===null)return;const previousDishes=dishes;dishes=dishes.filter(item=>item.id!==dish.id);try{await save();const synced=await dishSyncQueue;render();renderAdmin();toast(!synced?'Produto removido neste aparelho. Sincronização com o Drive pendente.':lastPhotoCleanupPending?'Produto removido. Algumas fotos ainda aguardam a lixeira do Drive.':'Produto removido e catálogo sincronizado.');}catch(error){dishes=previousDishes;console.error(error);toast('Não foi possível remover o produto.');}}}});
   $('#editBusinessName').required = false;
