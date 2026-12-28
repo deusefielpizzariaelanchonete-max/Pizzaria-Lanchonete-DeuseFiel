@@ -934,7 +934,9 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
 
     $('#detailDescription').textContent=dish.description||'';
     readDescriptionButton.hidden=Boolean(visualSettings.hideReadDescription)||!(dish.description?.trim()||dish.ingredients?.trim());
-    $('#detailIngredients').textContent=dish.ingredients;
+    const specifications=String(dish.ingredients||'').trim();
+    $('#detailIngredients').textContent=specifications;
+    $('#detailIngredients').closest('.ingredients').hidden=!specifications;
     $('#productPreference').value='';
     $('#productPreferencePanel').hidden=true;
     $('#preferenceToggle').setAttribute('aria-expanded','false');
