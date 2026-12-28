@@ -20,6 +20,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     return;
   }
   let catalogBackendReady = false;
+  let geminiConfigured = false;
   const MAINTENANCE_API_KEY = 'assisMaintenanceApiUrl';
   // Uma mudança da URL principal encerra a seleção antiga de manutenção.
   const FIXED_API_VERSION_KEY = 'assisLastFixedApiUrl';
@@ -404,6 +405,9 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
         throw new Error('Versão incompatível do catálogo.');
       }
       catalogBackendReady=true;
+      geminiConfigured=data.geminiConfigured===true;
+      const geminiButton=document.querySelector('#generateDishAd');
+      if(geminiButton)geminiButton.hidden=!geminiConfigured;
       storageReviewSupported=data.storageReview==='v1';
       let changed = false;
       const remoteResetAt=Number(data.business?.resetAt)||0;
@@ -2118,6 +2122,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     notice.textContent=message;notice.dataset.kind=kind;notice.hidden=false;
   }
   $('#generateDishAd').addEventListener('click',async()=>{
+    if(!geminiConfigured)return;
     const button=$('#generateDishAd');
     const name=$('#dishName').value.trim();
     if(!name){showDishNotice('Informe o nome do produto ou serviço antes de criar a propaganda.');$('#dishName').focus();return;}
@@ -2160,6 +2165,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   }
   let dishTextCorrectionInProgress=false,skipDishTextCorrectionOnce=false;
   $('#dishForm').addEventListener('submit',async event=>{
+    if(!geminiConfigured)return;
     if(skipDishTextCorrectionOnce){skipDishTextCorrectionOnce=false;return;}
     if(dishTextCorrectionInProgress){event.preventDefault();event.stopImmediatePropagation();return;}
     dishTextCorrectionInProgress=true;event.preventDefault();event.stopImmediatePropagation();
