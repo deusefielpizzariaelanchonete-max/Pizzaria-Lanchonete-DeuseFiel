@@ -1,8 +1,8 @@
 'use strict';
 
 const CACHE_PREFIX = 'catalog-template:' + encodeURIComponent(self.registration.scope) + ':';
-const CACHE_NAME = CACHE_PREFIX + 'v21';
-const CORE_FILES = ['./index.html','./styles.css?v=273','./settings.css?v=273','./app.js?v=catalogo-v273','./manifest.webmanifest?v=273','./icon.ico','./icon-192.png','./icon-512.png','./icon-512-maskable.png','./apple-touch-icon.png','./QRCOD.png'];
+const CACHE_NAME = CACHE_PREFIX + 'v23';
+const CORE_FILES = ['./index.html','./styles.css?v=300','./settings.css?v=274','./app.js?v=catalogo-v273','./manifest.webmanifest?v=274','./icon.ico','./icon-192.png','./icon-512.png','./icon-512-maskable.png','./apple-touch-icon.png','./QRCOD.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache =>
     Promise.all(CORE_FILES.map(url => cache.add(url).catch(() => null)))
@@ -73,10 +73,7 @@ self.addEventListener('fetch', event => {
       }
       return response;
     });
-    const fallback = new Promise(resolve => setTimeout(resolve, 1800))
-      .then(() => caches.open(CACHE_NAME).then(cache => cache.match('./index.html')));
-    event.respondWith(Promise.race([network.catch(() => caches.open(CACHE_NAME).then(cache => cache.match('./index.html'))), fallback])
-      .then(response => response || network));
+    event.respondWith(network.catch(() => caches.open(CACHE_NAME).then(cache => cache.match('./index.html'))));
     event.waitUntil(network.catch(() => null));
     return;
   }

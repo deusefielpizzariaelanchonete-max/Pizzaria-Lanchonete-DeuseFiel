@@ -73,7 +73,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   $('#chooseGallery').addEventListener('click',()=>$('#dishGalleryInput').click());
   $('#takePhoto').addEventListener('click',()=>$('#dishCameraInput').click());
   const read = (key, fallback) => { try { const value = catalogProjectStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch (error) { console.error('Falha ao ler dados salvos:', error); return fallback; } };
-  let dishes = read('saborNordesteDishes', initialDishes);
+  let dishes = read('saborNordesteDishes', []);
   let catalogDbPromise;
   function openCatalogDB(){
     if(!catalogDbPromise){
@@ -1615,7 +1615,6 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   visualDefaults.heroTextBorderWidth=1;
   visualDefaults.heroTextX=0;
   visualDefaults.heroTextY=100;
-  const defaultHeroImage='https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=1200&q=85';
   let visualSettings={...visualDefaults,...read('assisVisualSettings',{})};
   let visualSyncTimer;
   function persistVisualSettings(syncNow = false) {
@@ -1626,8 +1625,8 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     const sync = () => { void syncToSheet({ action: 'saveBusiness', business }); };
     if (syncNow) sync(); else visualSyncTimer = setTimeout(sync, 450);
   }
-  if(!business.resetAt&&!Object.prototype.hasOwnProperty.call(read('assisVisualSettings',{}),'backgroundImage')){
-    visualSettings.backgroundImage=business.heroImage||defaultHeroImage;
+  if(!Object.prototype.hasOwnProperty.call(read('assisVisualSettings',{}),'backgroundImage')){
+    visualSettings.backgroundImage=business.resetAt?'':(business.heroImage||'');
   }
   document.body.dataset.theme='light';
   catalogProjectStorage.removeItem('assisTheme');
@@ -3209,8 +3208,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   void initializeCatalog().then(async()=>{
     try{
       $('#ownerButton').disabled=false;
-      render();
-      const availabilitySignature=()=>dishes.map(dish=>dish.id+':'+Number(isDishAvailable(dish,Date.now()))).join('|');
+            const availabilitySignature=()=>dishes.map(dish=>dish.id+':'+Number(isDishAvailable(dish,Date.now()))).join('|');
       let lastAvailability=availabilitySignature();
       window.setInterval(()=>{
         if(document.hidden)return;
