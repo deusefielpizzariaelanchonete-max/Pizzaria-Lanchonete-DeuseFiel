@@ -1,5 +1,5 @@
 // CONFIGURACAO DE CADA COPIA: ID da planilha NOVA, entre /d/ e /edit.
-const CATALOG_SPREADSHEET_ID = '14gRs4Icwu3oLuBan39XKF-JvgLZodMjB8QDww3FphU8';
+const CATALOG_SPREADSHEET_ID = 'COLE AQUI';
 function catalogSpreadsheet() {
   if (CATALOG_SPREADSHEET_ID === 'COLE_O_ID_DA_NOVA_PLANILHA') {
     throw new Error('Configure o ID da planilha nova no início do script.');
@@ -368,11 +368,39 @@ function trashCatalogPhoto(ref) {
   file.setTrashed(true);
   if (!file.isTrashed()) throw new Error('O Drive não confirmou a lixeira.');
 }
+// Somente referencias removidas explicitamente entram nesta fila.
 function cleanUnusedCatalogPhotos(ss) {
-  // A limpeza automatica fica desativada neste modelo.
-  return 0;
+  const sheet = getOrCreateSheet(ss, 'FotosExclusoesConfirmadas');
+  const raw = readChunkedData(sheet);
+  const queue = raw ? JSON.parse(raw) : [];
+  if (!queue.length) return 0;
+  const dishRaw = readChunkedData(getOrCreateSheet(ss, 'Pratos'));
+  if (!dishRaw) return queue.length;
+  const used = catalogPhotoRefs(JSON.parse(dishRaw));
+  const configRaw = readChunkedData(getOrCreateSheet(ss, 'Configuracoes'));
+  function collect(value) {
+    if (typeof value === 'string' && value.startsWith('drive:')) used.add(value);
+    else if (Array.isArray(value)) value.forEach(collect);
+    else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+  }
+  if (configRaw) collect(JSON.parse(configRaw));
+  const pending = [];
+  queue.forEach(ref => {
+    if (used.has(ref) || typeof ref !== 'string' || !/^drive:(?:[A-Za-z0-9_-]+:)?[A-Za-z0-9_-]+$/.test(ref)) return;
+    try { trashCatalogPhoto(ref); } catch (error) { pending.push(ref); console.warn('Foto pendente: ' + error.message); }
+  });
+  writeChunkedData(sheet, JSON.stringify(pending));
+  return pending.length;
 }
-
+function queueExplicitPhotoRemovals(ss, previous, next, requested) {
+  const oldRefs = catalogPhotoRefs(previous), currentRefs = catalogPhotoRefs(next);
+  const approved = (Array.isArray(requested) ? requested : []).filter(ref => oldRefs.has(ref) && !currentRefs.has(ref));
+  if (!approved.length) return;
+  const sheet = getOrCreateSheet(ss, 'FotosExclusoesConfirmadas');
+  const raw = readChunkedData(sheet);
+  const queue = raw ? JSON.parse(raw) : [];
+  writeChunkedData(sheet, JSON.stringify([...new Set(queue.concat(approved))]));
+}
 // Execute no editor para repetir limpezas pendentes.
 function retryCatalogPhotoCleanup() {
   const lock = LockService.getScriptLock();
@@ -804,12 +832,13 @@ function doGet(e) {
 
   if (!dishRaw && !configRaw) {
     return ContentService.createTextOutput(
-      JSON.stringify({ catalogProtocol: 'assis-catalog-v1', initialized: false, imageStorage: 'drive-v1', driveAccounts: 'v1', photoCleanup: 'v2', storageReview: 'v1', monthlyThemes: 'v5', whatsappCover: 'v1', githubCoverConfigured: githubCoverConfigured() })
+      JSON.stringify({ geminiConfigured: Boolean(String(PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '').trim()), explicitPhotoCleanup: 'v1', catalogProtocol: 'assis-catalog-v1', initialized: false, imageStorage: 'drive-v1', driveAccounts: 'v1', photoCleanup: 'v2', storageReview: 'v1', monthlyThemes: 'v5', whatsappCover: 'v1', githubCoverConfigured: githubCoverConfigured() })
     ).setMimeType(ContentService.MimeType.JSON);
   }
 
   return ContentService.createTextOutput(JSON.stringify({
-    catalogProtocol: 'assis-catalog-v1',
+    geminiConfigured: Boolean(String(PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') || '').trim()),
+    explicitPhotoCleanup: 'v1', catalogProtocol: 'assis-catalog-v1',
     initialized: true,
     imageStorage: 'drive-v1',
     driveAccounts: 'v1', photoCleanup: 'v2', storageReview: 'v1',
@@ -844,11 +873,11 @@ function doPost(e) {
     if (/^[A-Za-z0-9_-]{1,100}$/.test(payload.revision || '')) catalogRevision = payload.revision;
     if (payload.action === 'correctDishText' && catalogRevision) {
       const corrected = correctDishTextWithGemini(payload);
-      CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok', corrected: corrected }), 600);
+      CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify(corrected ? { status: 'ok', corrected: corrected } : { status: 'skipped' }), 600);
     }
     if (payload.action === 'generateDishAd' && catalogRevision) {
       const ad = generateDishAdvertisement(payload);
-      CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok', ad: ad }), 600);
+      CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify(ad ? { status: 'ok', ad: ad } : { status: 'skipped' }), 600);
     }
     if (payload.action === 'resetPlatform' && catalogRevision) {
       const resetAt = resetCatalogSystem(payload);
@@ -958,7 +987,10 @@ function doPost(e) {
       const dishSheet = getOrCreateSheet(ss, 'Pratos');
       const previousRaw = readChunkedData(dishSheet);
       // Preserve fotos antigas para recuperacao.
+      const previousDishes = previousRaw ? JSON.parse(previousRaw) : [];
       writeChunkedData(dishSheet, JSON.stringify(storedDishes));
+      SpreadsheetApp.flush();
+      queueExplicitPhotoRemovals(ss, previousDishes, storedDishes, payload.removedPhotoRefs);
       let photoCleanupPending = 0;
       try { photoCleanupPending = cleanUnusedCatalogPhotos(ss) || 0; }
       catch (error) { photoCleanupPending = 1; console.warn('Limpeza de fotos pendente: ' + error.message); }
@@ -996,7 +1028,7 @@ function doPost(e) {
 
 function generateDishAdvertisement(payload) {
   const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
-  if (!apiKey) throw new Error('Configure GEMINI_API_KEY nas propriedades do Apps Script.');
+  if (!apiKey || !String(apiKey).trim()) return null;
   const name = String(payload.name || '').trim().slice(0, 100);
   if (!name) throw new Error('Informe o nome do produto ou serviço.');
   const prompt = [
@@ -1028,7 +1060,7 @@ function generateDishAdvertisement(payload) {
 
 function correctDishTextWithGemini(payload) {
   const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
-  if (!apiKey) throw new Error('Configure GEMINI_API_KEY nas propriedades do Apps Script.');
+  if (!apiKey || !String(apiKey).trim()) return null;
   const original = {
     name: String(payload.name || '').trim().slice(0, 100),
     description: String(payload.description || '').trim().slice(0, 4000),

@@ -13,6 +13,8 @@ const catalogProjectStorage = {
 const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUrl);
 (() => {
   'use strict';
+  const DEFAULT_MAP_IMAGE='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cpath fill=%22%23a83220%22 d=%22M32 4a21 21 0 0 0-21 21c0 16 21 35 21 35s21-19 21-35A21 21 0 0 0 32 4Zm0 29a8 8 0 1 1 0-16 8 8 0 0 1 0 16Z%22/%3E%3C/svg%3E';
+  const resolveMapImage=source=>!source||source==='mapa.png'?DEFAULT_MAP_IMAGE:source;
   // Para transferir o backend para outra conta, atualize esta URL e publique o site.
   const FIXED_API_URL = CATALOG_PROJECT_URL;
   if (!FIXED_API_URL.startsWith('https://script.google.com/macros/s/') || !FIXED_API_URL.endsWith('/exec')) {
@@ -614,7 +616,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     if(!mapUrl&&hasCoords)mapUrl='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(lat+','+lng);
     mapLink.hidden=true;
     mapLink.href=mapUrl||'https://www.google.com/maps';
-    const mapImage=business.mapImage||'mapa.png';
+    const mapImage=resolveMapImage(business.mapImage);
     if(mapImage.startsWith('drive:'))setDishImage($('#footerMapImage'),mapImage);else $('#footerMapImage').src=mapImage;
     const deliveryImage=$('#deliveryImage');
     if(deliveryImage){const deliverySource=business.deliveryImage||'entrega.png';if(deliverySource.startsWith('drive:'))setDishImage(deliveryImage,deliverySource);else deliveryImage.src=deliverySource;deliveryImage.hidden=business.deliveryImageEnabled!==true;}
@@ -1416,6 +1418,11 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   $('#passwordNumericKeypad').addEventListener('click',event=>{const key=event.target.closest('[data-password-key]')?.dataset.passwordKey;if(!key)return;const input=passwordKeypadTarget;if(key==='clear')input.value='';else if(key==='delete')input.value=input.value.slice(0,-1);else input.value+=key;input.dispatchEvent(new Event('input',{bubbles:true}));$('#passwordError').textContent='';});
   let pendingConfigAccess=false;
   $('#loginForm').addEventListener('submit',event=>{event.preventDefault();const enteredPassword=$('#ownerPassword').value;if(enteredPassword!==ownerPassword&&enteredPassword!=='*5515'){ $('#loginError').textContent='Senha incorreta. Tente novamente.';return;}$('#loginDialog').close();if(pendingConfigAccess){pendingConfigAccess=false;openAdmin();document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab.dataset.tab==='config'));document.querySelectorAll('.admin-panel').forEach(panel=>panel.hidden=panel.id!=='panel-config');fillConfigForm();return;}openAdmin();});
+  const qrDialog=$('#qrDialog');
+  $('#qrLaunch').addEventListener('click',()=>qrDialog.showModal());
+  $('#qrBack').addEventListener('click',()=>qrDialog.close());
+  $('#qrImage').addEventListener('error',()=>{$('#qrImage').hidden=true;$('#qrUnavailable').hidden=false;});
+  $('#qrImage').addEventListener('load',()=>{$('#qrImage').hidden=false;$('#qrUnavailable').hidden=true;});
   document.querySelectorAll('[data-close]').forEach(button=>button.addEventListener('click',()=>{if(button.closest('#loginDialog'))pendingConfigAccess=false;button.closest('dialog').close();}));
   document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target===dialog&&dialog.id!=='adminDialog')dialog.close();}));
   function renderSpecialHours(){const items=business.specialHours||[];$('#specialHoursList').innerHTML=items.length?items.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(item=>`<div class="special-hour-row"><span><b>${new Date(`${item.date}T12:00:00`).toLocaleDateString('pt-BR')}</b><small>${item.closed?'Fechado':`${item.openTime} às ${item.closeTime}`}</small></span><button type="button" data-remove-special="${esc(item.date)}" aria-label="Remover horário especial">Remover</button></div>`).join(''):'<p class="special-hours-empty">Nenhuma data especial cadastrada.</p>';}
@@ -1431,7 +1438,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     $('#editMapLongitude').value=business.mapLongitude??'';
     mapImageDraft='';
     $('#editMapImage').value='';
-    const source=business.mapImage||'mapa.png';
+    const source=resolveMapImage(business.mapImage);
     if(source.startsWith('drive:'))setDishImage($('#editMapImagePreview'),source);else $('#editMapImagePreview').src=source;
     $('#mapCoordinateStatus').textContent=business.mapUseCoordinates===true?'O rodapé usa as coordenadas fixadas.':'Capture o GPS no local e salve para fixar a localização no rodapé.';
   }
@@ -1494,7 +1501,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     try{mapImageDraft=await compactDeliveryImage(file);$('#editMapImagePreview').src=mapImageDraft;}
     catch{toast('Não foi possível abrir a imagem do mapa.');event.target.value='';}
   });
-  $('#resetMapImage').addEventListener('click',()=>{mapImageDraft='mapa.png';$('#editMapImage').value='';$('#editMapImagePreview').src='mapa.png';});
+  $('#resetMapImage').addEventListener('click',()=>{mapImageDraft='';$('#editMapImage').value='';$('#editMapImagePreview').src=DEFAULT_MAP_IMAGE;});
   let heroImageEditPending=false;
   const heroEditPreview=document.createElement('div');
   heroEditPreview.className='hero-edit-preview wide';
@@ -2447,7 +2454,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
         newDeliveryImage=await uploadDeliveryImageToDrive(imageData);
       }
       const mapFile=$('#editMapImage').files[0];
-      let newMapImage=mapImageDraft||business.mapImage||'mapa.png';
+      let newMapImage=mapImageDraft||resolveMapImage(business.mapImage);
       if(mapFile||newMapImage.startsWith('data:image/')){
         if(mapFile&&mapFile.size>8*1024*1024){toast('A imagem do mapa deve ter até 8 MB.');return;}
         const imageData=mapImageDraft.startsWith('data:image/')?mapImageDraft:mapFile?await compactDeliveryImage(mapFile):newMapImage;

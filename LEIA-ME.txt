@@ -30,3 +30,5 @@ DADOS EXISTENTES
 Uma copia nova com planilha vazia comeca vazia. Este modelo nao migra dados nem fotos
 do principal. Nao aponte a copia para a planilha do principal se deseja projetos separados.
 Fotos referenciadas em outro Drive precisam ser copiadas e vinculadas ao novo projeto.
+
+GEMINI OPCIONAL: sem GEMINI_API_KEY, o cadastro salva os textos como foram digitados e o botao de propaganda com Gemini fica oculto. Se desejar usar a IA, configure a chave no Apps Script e recarregue o site.

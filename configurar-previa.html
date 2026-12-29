@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configurar prévia do WhatsApp</title>
+<style>
+body{font:16px system-ui,sans-serif;background:#f1f5f2;color:#263c31;margin:0;padding:24px}
+main{max-width:580px;margin:auto;background:white;border-radius:14px;padding:24px;box-shadow:0 4px 22px #23382b20}
+h1{font-size:24px;margin-top:0}label{display:grid;gap:6px;margin:16px 0;font-weight:600}
+input,textarea,button{font:inherit;padding:11px;border:1px solid #b9c8bd;border-radius:8px;box-sizing:border-box;width:100%}
+button{background:#275d40;color:white;border:0;font-weight:700;cursor:pointer}button:disabled{opacity:.55}
+#status{white-space:pre-wrap}small{font-weight:400;color:#52675a}
+</style>
+</head>
+<body>
+<main>
+<h1>Configurar prévia do WhatsApp</h1>
+<p>Selecione o index.html da sua vitrine e informe o endereço publicado.</p>
+<form id="form">
+<label>Arquivo index.html<input id="file" type="file" accept=".html,text/html" required></label>
+<label>Endereço da vitrine<input id="url" type="url" placeholder="https://usuario.github.io/catalogo/" required></label>
+<label>Título da prévia<input id="title" maxlength="120" placeholder="Nome da loja" required></label>
+<label>Descrição<textarea id="description" rows="3" maxlength="250">Conheça nossos produtos e serviços.</textarea></label>
+<button type="submit">Baixar index.html configurado</button>
+</form>
+<p id="status" role="status"></p>
+<small>Depois substitua o index.html antigo pelo arquivo baixado. Publique também capa-compartilhamento.jpg na mesma pasta do site.</small>
+</main>
+<script>
+const escapeHtml=value=>String(value).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function setMeta(html,property,value){
+  const escaped=property.replace(/[.*+?^{}()|[\]\\]/g,'\\$&');
+  const pattern=new RegExp('<meta\\s+property=["\\x27]'+escaped+'["\\x27][^>]*>','i');
+  const tag='<meta property="'+property+'" content="'+escapeHtml(value)+'">';
+  if(pattern.test(html))return html.replace(pattern,()=>tag);
+  return html.replace(/<\/head>/i,()=>tag+'\n</head>');
+}
+document.getElementById('form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const status=document.getElementById('status');
+  try{
+    const file=document.getElementById('file').files[0];
+    if(!file)throw Error('Selecione o index.html.');
+    const url=new URL(document.getElementById('url').value.trim());
+    if(url.protocol!=='https:'||url.search||url.hash)throw Error('Use a URL HTTPS da vitrine, sem parâmetros.');
+    const base=url.href.replace(/\/index\.html$/i,'').replace(/\/+$/,'')+'/';
+    const title=document.getElementById('title').value.trim();
+    const description=document.getElementById('description').value.trim();
+    let html=await file.text();
+    if(!/<\/head>/i.test(html))throw Error('O arquivo selecionado não parece ser o index.html.');
+    for(const [key,value] of Object.entries({'og:title':title,'og:description':description,'og:url':base,'og:image':base+'capa-compartilhamento.jpg','og:image:secure_url':base+'capa-compartilhamento.jpg','og:image:alt':title}))html=setMeta(html,key,value);
+    html=html.replace(/^\s*<meta\s+property=["']og:image:(?:width|height)["'][^>]*>\r?\n?/gim,'');
+    const objectUrl=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+    const link=document.createElement('a');link.href=objectUrl;link.download='index.html';document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+    status.textContent='Arquivo gerado. Substitua o index.html antigo e publique a capa junto com ele.';
+  }catch(error){status.textContent=error.message||'Não foi possível gerar o arquivo.';}
+});
+</script>
+</body>
+</html>
