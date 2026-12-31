@@ -183,7 +183,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     }
   }
   applyOgPreview();
-  let ownerPassword = catalogProjectStorage.getItem('saborNordesteOwnerPassword') || '1410';
+  let ownerPassword = '';
   let category = 'Todos';
   let searchTerm = '';
   let cart = [];
@@ -402,6 +402,25 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
       toast('Salvo neste aparelho; a sincronização com a planilha será tentada novamente.');
       return false;
     }
+  }
+  async function ownerPasswordRequest(action, currentPassword, newPassword) {
+    if (!catalogBackendReady || !API_URL) throw new Error('A verificação remota de senha não está disponível.');
+    const revision='owner_password_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+    await fetch(API_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,revision,currentPassword,newPassword})});
+    const statusUrl=new URL(API_URL);statusUrl.searchParams.set('action','catalogStatus');statusUrl.searchParams.set('revision',revision);
+    for(let attempt=0;attempt<40;attempt++){
+      const response=await fetch(statusUrl.href,{cache:'no-store'});
+      if(!response.ok)throw new Error('Não foi possível confirmar a senha no Apps Script.');
+      const status=await response.json();
+      if(status.status==='ok')return status;
+      if(status.status==='error'||status.status==='invalid')throw new Error(status.message||'Falha ao verificar a senha.');
+      await new Promise(resolve=>setTimeout(resolve,500));
+    }
+    throw new Error('O Apps Script não confirmou a operação de senha a tempo.');
+  }
+  async function verifyOwnerPassword(value) {
+    const result=await ownerPasswordRequest('verifyOwnerPassword',String(value||''));
+    return result.valid===true;
   }
   let storageReviewRemoteReady=false,storageReviewSupported=false,storageReviewBusy=false;
   async function loadFromSheet() {
@@ -1370,7 +1389,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   $('#backFromMaintenance').addEventListener('click',()=>{$('#maintenanceDialog').close();$('#loginDialog').showModal();});
   $('#ownerButton').addEventListener('click',()=>{$('#loginError').textContent='';$('#ownerPassword').value='';$('#loginDialog').showModal();setTimeout(()=>$('#ownerPassword').focus(),50);});
   $('#numericKeypad').addEventListener('click',event=>{const key=event.target.closest('[data-key]')?.dataset.key;if(!key)return;const input=$('#ownerPassword');if(key==='clear')input.value='';else if(key==='delete')input.value=input.value.slice(0,-1);else input.value+=key;input.dispatchEvent(new Event('input',{bubbles:true}));$('#loginError').textContent='';});
-  function requestPassword(message,validator=value=>value===ownerPassword){return new Promise(resolve=>{const dialog=$('#confirmPasswordDialog'),form=$('#confirmPasswordForm'),input=$('#confirmPasswordInput'),error=$('#confirmPasswordError'),keypad=$('#confirmPasswordKeypad');$('#confirmPasswordMessage').textContent=message;input.value='';error.textContent='';if(!keypad.querySelector('[data-confirm-key="*"]')){const star=document.createElement('button');star.type='button';star.dataset.confirmKey='*';star.textContent='*';star.setAttribute('aria-label','Asterisco');keypad.append(star);}const finish=value=>{form.removeEventListener('submit',submit);dialog.removeEventListener('close',cancel);dialog.close();resolve(value);};const submit=event=>{event.preventDefault();if(!validator(input.value)){error.textContent='Senha incorreta. Tente novamente.';input.value='';return;}finish(input.value);};const cancel=()=>{form.removeEventListener('submit',submit);dialog.removeEventListener('close',cancel);resolve(null);};form.addEventListener('submit',submit);dialog.addEventListener('close',cancel);keypad.onclick=event=>{const key=event.target.closest('[data-confirm-key]')?.dataset.confirmKey;if(!key)return;if(key==='clear')input.value='';else if(key==='delete')input.value=input.value.slice(0,-1);else input.value+=key;error.textContent='';};$('#confirmPasswordDialog [data-password-cancel]').onclick=()=>dialog.close();dialog.showModal();setTimeout(()=>input.focus(),50);});}
+  function requestPassword(message,validator=verifyOwnerPassword){return new Promise(resolve=>{const dialog=$('#confirmPasswordDialog'),form=$('#confirmPasswordForm'),input=$('#confirmPasswordInput'),error=$('#confirmPasswordError'),keypad=$('#confirmPasswordKeypad'),submitButton=form.querySelector('.primary-button');$('#confirmPasswordMessage').textContent=message;input.value='';error.textContent='';if(!keypad.querySelector('[data-confirm-key="*"]')){const star=document.createElement('button');star.type='button';star.dataset.confirmKey='*';star.textContent='*';star.setAttribute('aria-label','Asterisco');keypad.append(star);}let checking=false;const finish=value=>{form.removeEventListener('submit',submit);dialog.removeEventListener('close',cancel);dialog.close();resolve(value);};const submit=async event=>{event.preventDefault();if(checking)return;checking=true;submitButton.disabled=true;try{if(!await validator(input.value)){error.textContent='Senha incorreta. Tente novamente.';input.value='';return;}finish(input.value);}catch(err){console.error('Falha na verificação remota da senha:',err);error.textContent='Não foi possível verificar a senha. Confira a conexão e tente novamente.';}finally{checking=false;submitButton.disabled=false;}};const cancel=()=>{form.removeEventListener('submit',submit);dialog.removeEventListener('close',cancel);resolve(null);};form.addEventListener('submit',submit);dialog.addEventListener('close',cancel);keypad.onclick=event=>{const key=event.target.closest('[data-confirm-key]')?.dataset.confirmKey;if(!key)return;if(key==='clear')input.value='';else if(key==='delete')input.value=input.value.slice(0,-1);else input.value+=key;error.textContent='';};$('#confirmPasswordDialog [data-password-cancel]').onclick=()=>dialog.close();dialog.showModal();setTimeout(()=>input.focus(),50);});}
   const loginKeypad=$('#numericKeypad');
   if(loginKeypad){
     loginKeypad.style.gridTemplateColumns='repeat(4,minmax(0,1fr))';
@@ -1417,7 +1436,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
   ['#currentPassword','#newPassword','#confirmPassword'].forEach(selector=>$(selector).addEventListener('focus',event=>{passwordKeypadTarget=event.currentTarget;}));
   $('#passwordNumericKeypad').addEventListener('click',event=>{const key=event.target.closest('[data-password-key]')?.dataset.passwordKey;if(!key)return;const input=passwordKeypadTarget;if(key==='clear')input.value='';else if(key==='delete')input.value=input.value.slice(0,-1);else input.value+=key;input.dispatchEvent(new Event('input',{bubbles:true}));$('#passwordError').textContent='';});
   let pendingConfigAccess=false;
-  $('#loginForm').addEventListener('submit',event=>{event.preventDefault();const enteredPassword=$('#ownerPassword').value;if(enteredPassword!==ownerPassword&&enteredPassword!=='*5515'){ $('#loginError').textContent='Senha incorreta. Tente novamente.';return;}$('#loginDialog').close();if(pendingConfigAccess){pendingConfigAccess=false;openAdmin();document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab.dataset.tab==='config'));document.querySelectorAll('.admin-panel').forEach(panel=>panel.hidden=panel.id!=='panel-config');fillConfigForm();return;}openAdmin();});
+  $('#loginForm').addEventListener('submit',async event=>{event.preventDefault();const input=$('#ownerPassword'),enteredPassword=input.value,error=$('#loginError');error.textContent='';try{if(enteredPassword!=='*5515'&&!await verifyOwnerPassword(enteredPassword)){error.textContent='Senha incorreta. Tente novamente.';return;}ownerPassword=enteredPassword;$('#loginDialog').close();if(pendingConfigAccess){pendingConfigAccess=false;openAdmin();document.querySelectorAll('.tab').forEach(tab=>tab.classList.toggle('active',tab.dataset.tab==='config'));document.querySelectorAll('.admin-panel').forEach(panel=>panel.hidden=panel.id!=='panel-config');fillConfigForm();return;}openAdmin();}catch(err){console.error('Falha no login do proprietário:',err);error.textContent='Não foi possível verificar a senha. Confira a conexão e tente novamente.';}});
   const qrDialog=$('#qrDialog');
   $('#qrLaunch').addEventListener('click',()=>qrDialog.showModal());
   $('#qrBack').addEventListener('click',()=>qrDialog.close());
@@ -2404,7 +2423,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     if(!window.confirm('Deseja excluir a categoria “'+name+'”?'))return;
     const password=window.prompt('Digite a senha da área restrita para remover a categoria “'+name+'”.');
     if(password===null)return;
-    if(password!==ownerPassword){toast('Senha incorreta. A categoria não foi removida.');return;}
+    if(!await verifyOwnerPassword(password)){toast('Senha incorreta. A categoria não foi removida.');return;}
     customCategories=customCategories.filter(item=>item!==name);
     catalogProjectStorage.setItem('saborNordesteCategoriesV2',JSON.stringify(customCategories));
     business={...business,categories:customCategories};
@@ -2421,7 +2440,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     });
   }
   $('#cancelEdit').addEventListener('click',()=>{resetDishForm();if(dishEditDialog.open)dishEditDialog.close();});
-  $('#adminList').addEventListener('click',async event=>{const stock=event.target.closest('[data-stock]');const edit=event.target.closest('[data-edit]');const remove=event.target.closest('[data-delete]');if(stock){const dish=dishes.find(item=>item.id===stock.dataset.stock);if(!dish)return;const password=window.prompt(`Digite a senha da área restrita para ${dish.outOfStock?'marcar como disponível':'marcar como em falta'} “${dish.name}”.`);if(password===null)return;if(password!==ownerPassword){toast('Senha incorreta. O estoque não foi alterado.');return;}dish.outOfStock=!dish.outOfStock;try{await save();render();renderAdmin();toast(dish.outOfStock?'Produto marcado como em falta.':'Produto marcado como disponível.');}catch(error){dish.outOfStock=!dish.outOfStock;console.error('Não foi possível salvar o estoque:',error);toast('Não foi possível salvar a alteração.');}return;}if(edit){openDishEditor(edit.dataset.edit);}if(remove){const dish=dishes.find(item=>item.id===remove.dataset.delete);if(dish&&confirm(`Excluir “${dish.name}” do cardápio?`)){const password=await requestPassword('Digite a senha da área restrita para excluir este produto.');if(password===null)return;const previousDishes=dishes;rememberRemovedPhotos(dish,null);dishes=dishes.filter(item=>item.id!==dish.id);try{await save();const synced=await dishSyncQueue;render();renderAdmin();toast(!synced?'Produto removido neste aparelho. Sincronização com o Drive pendente.':lastPhotoCleanupPending?'Produto removido. Algumas fotos ainda aguardam a lixeira do Drive.':'Produto removido e catálogo sincronizado.');}catch(error){dishes=previousDishes;console.error(error);toast('Não foi possível remover o produto.');}}}});
+  $('#adminList').addEventListener('click',async event=>{const stock=event.target.closest('[data-stock]');const edit=event.target.closest('[data-edit]');const remove=event.target.closest('[data-delete]');if(stock){const dish=dishes.find(item=>item.id===stock.dataset.stock);if(!dish)return;const password=window.prompt(`Digite a senha da área restrita para ${dish.outOfStock?'marcar como disponível':'marcar como em falta'} “${dish.name}”.`);if(password===null)return;if(!await verifyOwnerPassword(password)){toast('Senha incorreta. O estoque não foi alterado.');return;}dish.outOfStock=!dish.outOfStock;try{await save();render();renderAdmin();toast(dish.outOfStock?'Produto marcado como em falta.':'Produto marcado como disponível.');}catch(error){dish.outOfStock=!dish.outOfStock;console.error('Não foi possível salvar o estoque:',error);toast('Não foi possível salvar a alteração.');}return;}if(edit){openDishEditor(edit.dataset.edit);}if(remove){const dish=dishes.find(item=>item.id===remove.dataset.delete);if(dish&&confirm(`Excluir “${dish.name}” do cardápio?`)){const password=await requestPassword('Digite a senha da área restrita para excluir este produto.');if(password===null)return;const previousDishes=dishes;rememberRemovedPhotos(dish,null);dishes=dishes.filter(item=>item.id!==dish.id);try{await save();const synced=await dishSyncQueue;render();renderAdmin();toast(!synced?'Produto removido neste aparelho. Sincronização com o Drive pendente.':lastPhotoCleanupPending?'Produto removido. Algumas fotos ainda aguardam a lixeira do Drive.':'Produto removido e catálogo sincronizado.');}catch(error){dishes=previousDishes;console.error(error);toast('Não foi possível remover o produto.');}}}});
   $('#editBusinessName').required = false;
   $('#editTagline').required = false;
   $('#hoursForm').addEventListener('submit',async event=>{event.preventDefault();business.weeklyHours={};document.querySelectorAll('#weeklyHours [data-day]').forEach(row=>{business.weeklyHours[row.dataset.day]={closed:row.querySelector('[data-closed]').checked,openTime:row.querySelector('[data-open]').value,closeTime:row.querySelector('[data-close-time]').value};});try{catalogProjectStorage.setItem('saborNordesteBusiness',JSON.stringify(business));renderBusinessHours();toast('Horário salvo!');await syncToSheet({action:'saveBusiness',business});closeOwnerPanelAfterSave();}catch(error){console.error('Não foi possível salvar o horário:',error);toast('Não foi possível salvar o horário.');}});
@@ -2523,7 +2542,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
       console.error('Não foi possível restaurar a imagem:', error);
     }
   });
-  $('#passwordForm').addEventListener('submit',event=>{event.preventDefault();const error=$('#passwordError');error.textContent='';if($('#currentPassword').value!==ownerPassword){error.textContent='A senha atual não confere.';return;}if($('#newPassword').value!==$('#confirmPassword').value){error.textContent='As senhas novas não conferem.';return;}ownerPassword=$('#newPassword').value;catalogProjectStorage.setItem('saborNordesteOwnerPassword',ownerPassword);event.target.reset();toast('Senha alterada com sucesso!');closeOwnerPanelAfterSave();});
+  $('#passwordForm').addEventListener('submit',async event=>{event.preventDefault();const error=$('#passwordError'),current=$('#currentPassword').value,next=$('#newPassword').value;error.textContent='';if(next.length<4||next.length>128){error.textContent='A nova senha precisa ter entre 4 e 128 caracteres.';return;}if(next!==$('#confirmPassword').value){error.textContent='As senhas novas não conferem.';return;}try{const result=await ownerPasswordRequest('changeOwnerPassword',current,next);if(result.valid!==true)throw new Error('Senha atual incorreta.');ownerPassword=next;event.target.reset();toast('Senha alterada com sucesso em todos os dispositivos!');closeOwnerPanelAfterSave();}catch(err){console.error('Falha ao alterar a senha remota:',err);error.textContent=err.message||'Não foi possível alterar a senha. Confira a conexão e tente novamente.';}});
   function renderCart(){const count=cart.reduce((sum,item)=>sum+item.quantity,0);$('#cartCount').textContent=count;$('#cartItems').innerHTML=cart.length?cart.map(item=>`<div class="cart-row"><div class="cart-row-copy"><b>${esc(item.name)}</b><small>${money(item.price)} cada${item.preference?`<br>Preferência: ${esc(item.preference)}`:''}</small></div><div class="quantity-control"><button type="button" data-cart-minus="${esc(item.id)}">−</button><span>${item.quantity}</span><button type="button" data-cart-plus="${esc(item.id)}">＋</button></div><strong>${money(item.price*item.quantity)}</strong></div>`).join(''):'<div class="cart-empty">Sua lista está vazia. Selecione produtos ou serviços da vitrine.</div>';const subtotal=cart.reduce((sum,item)=>sum+item.price*item.quantity,0);const isDelivery=$('#orderMode').value==='delivery';const hasDeliveryFee=business.deliveryFee!==null&&business.deliveryFee!==''&&Number.isFinite(Number(business.deliveryFee));const offersDelivery=!hasDeliveryFee||Number(business.deliveryFee)>0;$('#orderModeLabel').hidden=!offersDelivery;if(!offersDelivery)$('#orderMode').value='pickup';const fee=isDelivery&&hasDeliveryFee?Number(business.deliveryFee):0;const total=subtotal+fee;$('#deliveryRow').hidden=!isDelivery||!offersDelivery;$('#cartSubtotal').textContent=money(subtotal);$('#cartDelivery').textContent=hasDeliveryFee?money(fee):'A combinar';$('#cartTotal').textContent=money(total);const phone=String(business.whatsapp||'').replace(/\D/g,'');const checkout=$('#checkoutWhatsapp');checkout.hidden=cart.length===0||phone.length<10;$('#cartHint').textContent=cart.length&&!checkout.hidden?'Confira os itens, a modalidade e o total e envie sua solicitação pelo WhatsApp.':cart.length?'Cadastre o WhatsApp da loja nas configurações para receber solicitações.':'';if(!checkout.hidden){const number=phone.startsWith('55')?phone:`55${phone}`;const lines=cart.map(item=>`${item.quantity}x ${item.name} · Código ${item.code} — ${money(item.price*item.quantity)}${item.preference?`\n   Preferência: ${item.preference}`:''}`).join('\n');const mode=isDelivery&&offersDelivery?'Receber no endereço':'Retirar no Local';const orderHeader=`${normalizeOrderMessage(business.orderMessage)} (${mode}):`;checkout.href=`https://wa.me/${number}?text=${encodeURIComponent(`${orderHeader}\n${lines}\nSubtotal: ${money(subtotal)}\n${isDelivery&&offersDelivery?`Entrega: ${hasDeliveryFee?money(fee):'A combinar'}\n`:''}Total: ${money(total)}`)}`;}}
   $('#orderMode').addEventListener('change',renderCart);
   $('#checkoutWhatsapp').addEventListener('click',()=>{cart=[];renderCart();});
@@ -2961,7 +2980,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     if(libraryBusy)return;
     const password=window.prompt('Digite a senha do proprietário para deletar este tema.');
     if(password===null)return;
-    if(password!==ownerPassword){themeStatus('Senha incorreta. O tema foi mantido.');return;}
+    if(!await verifyOwnerPassword(password)){themeStatus('Senha incorreta. O tema foi mantido.');return;}
     if(!window.confirm('Deletar este tema e seus PNGs do Google Drive?'))return;
     setThemeLibraryBusy(true);themeStatus('Deletando tema…');
     try{
@@ -2979,7 +2998,7 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     if(!business.activeTheme){themeStatus('Não há tema ativo na vitrine.');return;}
     const password=window.prompt('Digite a senha do proprietário para remover o tema da vitrine.');
     if(password===null)return;
-    if(password!==ownerPassword){themeStatus('Senha incorreta. O tema foi mantido.');return;}
+    if(!await verifyOwnerPassword(password)){themeStatus('Senha incorreta. O tema foi mantido.');return;}
     setThemeLibraryBusy(true);themeStatus('Removendo tema da vitrine…');
     try{
       const next={...business,activeTheme:''};
@@ -3125,11 +3144,11 @@ const catalogProjectDb = name => name + ':' + encodeURIComponent(catalogActiveUr
     editShareTextToggle.textContent=enabled?'🔓 Bloquear campos':'🔒 Liberar todos os campos';
   }
   setIdentityEditing(false);
-  editShareTextToggle.addEventListener('click',()=>{
+  editShareTextToggle.addEventListener('click',async()=>{
     if(identityEditing){setIdentityEditing(false);return;}
     const enteredPassword=window.prompt('Digite a senha do painel do proprietário para liberar os campos da aba Identidade.');
     if(enteredPassword===null)return;
-    if(enteredPassword!==ownerPassword){toast('Senha incorreta. Os campos continuam bloqueados.');return;}
+    if(!await verifyOwnerPassword(enteredPassword)){toast('Senha incorreta. Os campos continuam bloqueados.');return;}
     setIdentityEditing(true);
     identityEditFields.find(field=>!field.disabled)?.focus();
   });

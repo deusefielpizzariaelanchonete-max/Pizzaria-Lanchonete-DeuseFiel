@@ -913,6 +913,27 @@ function doPost(e) {
       CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok' }), 21600);
     }
 
+    if ((payload.action === 'verifyOwnerPassword' || payload.action === 'changeOwnerPassword') && catalogRevision) {
+      const properties = PropertiesService.getScriptProperties();
+      const hashPassword = value => Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(value), Utilities.Charset.UTF_8));
+      let savedHash = properties.getProperty('OWNER_PASSWORD_SHA256');
+      const currentPassword = String(payload.currentPassword || '');
+      if (!savedHash && currentPassword === '1410') {
+        savedHash = hashPassword('1410');
+        properties.setProperty('OWNER_PASSWORD_SHA256', savedHash);
+      }
+      const valid = Boolean(savedHash) && hashPassword(currentPassword) === savedHash;
+      if (payload.action === 'changeOwnerPassword') {
+        const nextPassword = String(payload.newPassword || '');
+        if (!valid) throw new Error('Senha atual incorreta.');
+        if (nextPassword.length < 4 || nextPassword.length > 128) throw new Error('A nova senha precisa ter entre 4 e 128 caracteres.');
+        properties.setProperty('OWNER_PASSWORD_SHA256', hashPassword(nextPassword));
+        CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok', valid: true }), 600);
+      } else {
+        CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok', valid: valid }), 600);
+      }
+    }
+
     if (payload.action === 'saveAudio' && catalogRevision) {
       const savedAudio = saveCatalogAudio(payload);
       CacheService.getScriptCache().put('catalog:' + catalogRevision, JSON.stringify({ status: 'ok', audio: savedAudio }), 21600);
